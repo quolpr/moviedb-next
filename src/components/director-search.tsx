@@ -89,17 +89,21 @@ export function DirectorSearch({
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex flex-wrap gap-1.5 mb-2">
+      <div className="flex flex-wrap gap-2 mb-3">
         {directors.map((name) => (
-          <Badge key={name} variant="secondary" className="gap-1">
+          <Badge
+            key={name}
+            variant="secondary"
+            className="gap-1.5 text-sm px-3 py-1.5"
+          >
             {name}
             {!disabled && (
               <button
                 type="button"
                 onClick={() => removeDirector(name)}
-                className="ml-0.5 hover:text-destructive"
+                className="ml-0.5 hover:text-destructive transition-colors"
               >
-                <XIcon className="size-3" />
+                <XIcon className="size-3.5" />
               </button>
             )}
           </Badge>
@@ -118,14 +122,15 @@ export function DirectorSearch({
             onFocus={() => setShowSuggestions(true)}
             onKeyDown={handleKeyDown}
             placeholder="Search directors..."
+            className="h-12 text-base px-4"
           />
           {showSuggestions && filteredSuggestions.length > 0 && (
-            <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg">
+            <div className="absolute z-50 mt-2 w-full rounded-lg border bg-popover shadow-xl">
               {filteredSuggestions.map((name, index) => (
                 <button
                   key={name}
                   type="button"
-                  className={`w-full px-3 py-2 text-left text-sm hover:bg-accent ${
+                  className={`w-full px-4 py-3 text-left text-base hover:bg-accent transition-colors first:rounded-t-lg last:rounded-b-lg ${
                     index === highlightIndex ? "bg-accent" : ""
                   }`}
                   onMouseDown={(e) => {

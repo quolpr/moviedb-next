@@ -16,19 +16,23 @@ export function AuthForm({ action, submitLabel, altLink }: AuthFormProps) {
   const [state, formAction, pending] = useActionState(action, undefined);
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm">
-        <form action={formAction} className="flex flex-col gap-4">
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-6">
+      <div className="w-full max-w-md">
+        <h2 className="font-heading text-3xl font-bold text-center mb-8 tracking-tight">
+          {submitLabel === "Log In" ? "Welcome Back" : "Create Account"}
+        </h2>
+        <form action={formAction} className="flex flex-col gap-5">
           {state?.message && (
-            <p className="text-sm text-destructive">{state.message}</p>
+            <p className="text-base text-destructive bg-destructive/10 px-4 py-3 rounded-lg">{state.message}</p>
           )}
 
           <Field data-invalid={state?.errors?.username ? true : undefined}>
-            <FieldLabel htmlFor="username">Username</FieldLabel>
+            <FieldLabel htmlFor="username" className="text-base mb-2">Username</FieldLabel>
             <Input
               id="username"
               name="username"
-              placeholder="Username"
+              placeholder="Enter your username"
+              className="h-12 text-base px-4"
               aria-invalid={state?.errors?.username ? true : undefined}
             />
             {state?.errors?.username && (
@@ -37,12 +41,13 @@ export function AuthForm({ action, submitLabel, altLink }: AuthFormProps) {
           </Field>
 
           <Field data-invalid={state?.errors?.password ? true : undefined}>
-            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <FieldLabel htmlFor="password" className="text-base mb-2">Password</FieldLabel>
             <Input
               id="password"
               name="password"
               type="password"
-              placeholder="Password"
+              placeholder="Enter your password"
+              className="h-12 text-base px-4"
               aria-invalid={state?.errors?.password ? true : undefined}
             />
             {state?.errors?.password && (
@@ -50,12 +55,16 @@ export function AuthForm({ action, submitLabel, altLink }: AuthFormProps) {
             )}
           </Field>
 
-          <Button type="submit" disabled={pending}>
+          <Button
+            type="submit"
+            disabled={pending}
+            className="h-12 text-base mt-2"
+          >
             {pending ? "Loading..." : submitLabel}
           </Button>
 
-          <p className="text-center text-sm text-muted-foreground">
-            <a href={altLink.href} className="underline hover:text-foreground">
+          <p className="text-center text-base text-muted-foreground mt-2">
+            <a href={altLink.href} className="text-primary hover:text-primary/80 transition-colors">
               {altLink.label}
             </a>
           </p>

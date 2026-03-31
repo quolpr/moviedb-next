@@ -11,21 +11,38 @@ export default async function Home() {
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 p-8">
-      <h1 className="text-4xl font-bold tracking-tight">MovieDB</h1>
-      <p className="max-w-md text-center text-muted-foreground">
-        Create curated movie lists by your favorite directors. Search, filter by
-        year, and share your lists with the world.
-      </p>
-      <div className="flex gap-3">
-        <Link href="/signup">
-          <Button size="lg">Get Started</Button>
-        </Link>
-        <Link href="/login">
-          <Button variant="outline" size="lg">
-            Log In
-          </Button>
-        </Link>
+    <div className="flex flex-1 flex-col items-center px-6 pt-32 pb-24 relative overflow-hidden min-h-[calc(100vh-4rem)]">
+      {/* Atmospheric background gradient */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_15%,oklch(0.2_0.04_75)_0%,transparent_70%)]" />
+      <div className="absolute top-16 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-primary/5 rounded-full blur-3xl" />
+
+      <div className="relative z-10 flex flex-col items-center gap-8 max-w-2xl text-center">
+        <h1 className="font-heading text-6xl md:text-7xl font-bold tracking-tight text-foreground">
+          Movie<span className="text-primary">DB</span>
+        </h1>
+        <p className="text-lg md:text-xl text-muted-foreground leading-relaxed max-w-lg">
+          Curate cinema by the directors you love. Build lists, filter by era,
+          and share your taste with the world.
+        </p>
+        <div className="flex gap-4 mt-4">
+          <Link href="/signup">
+            <Button
+              size="lg"
+              className="text-lg px-8 py-6 transition-all"
+            >
+              Get Started
+            </Button>
+          </Link>
+          <Link href="/login">
+            <Button
+              variant="outline"
+              size="lg"
+              className="text-lg px-8 py-6 transition-all"
+            >
+              Log In
+            </Button>
+          </Link>
+        </div>
       </div>
     </div>
   );

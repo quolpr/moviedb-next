@@ -33,67 +33,100 @@ export function ListsClient({ lists }: { lists: ListItem[] }) {
   return (
     <>
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogTrigger render={<Button className="mb-6" />}>
-          New List
+        <DialogTrigger
+          render={
+            <Button className="mb-8 h-12 px-6 text-base" />
+          }
+        >
+          + New List
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create New List</DialogTitle>
+            <DialogTitle className="font-heading text-2xl">Create New List</DialogTitle>
           </DialogHeader>
-          <form action={createList} className="flex flex-col gap-4">
-            <Input name="name" placeholder="List name" required autoFocus />
-            <Button type="submit">Create</Button>
+          <form action={createList} className="flex flex-col gap-5 mt-2">
+            <Input
+              name="name"
+              placeholder="List name"
+              required
+              autoFocus
+              className="h-12 text-base px-4"
+            />
+            <Button
+              type="submit"
+              className="h-12 text-base"
+            >
+              Create
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
 
       {lists.length === 0 ? (
-        <p className="text-muted-foreground text-center py-12">
-          No lists yet. Create your first one!
-        </p>
+        <div className="text-center py-20">
+          <p className="text-xl text-muted-foreground mb-2">No lists yet</p>
+          <p className="text-muted-foreground/70">Create your first curated collection.</p>
+        </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {lists.map((list) => (
-            <Card key={list.id}>
-              <CardHeader className="flex flex-row items-center justify-between">
+            <Card
+              key={list.id}
+              className="group transition-all duration-300 hover:border-border hover:shadow-lg"
+            >
+              <CardHeader className="flex flex-row items-center justify-between p-6">
                 <Link href={`/list/${list.id}`} className="flex-1">
-                  <CardTitle className="text-lg hover:underline">
+                  <CardTitle className="text-xl font-semibold">
                     {list.name}
                   </CardTitle>
-                  <CardDescription>
+                  <CardDescription className="text-base mt-1">
                     {list.isPublic ? "Public" : "Private"} &middot;{" "}
-                    {new Date(list.createdAt).toLocaleDateString()}
+                    {new Date(list.createdAt).toLocaleDateString("en-US", {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
                   </CardDescription>
                 </Link>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <Dialog
                     open={renameOpen === list.id}
                     onOpenChange={(open) =>
                       setRenameOpen(open ? list.id : null)
                     }
                   >
-                    <DialogTrigger render={<Button variant="ghost" size="sm" />}>
-                      Rename
-                    </DialogTrigger>
+                    <DialogTrigger
+                      render={
+                        <Button variant="ghost" className="text-base">
+                          Rename
+                        </Button>
+                      }
+                    />
                     <DialogContent>
                       <DialogHeader>
-                        <DialogTitle>Rename List</DialogTitle>
+                        <DialogTitle className="font-heading text-2xl">Rename List</DialogTitle>
                       </DialogHeader>
-                      <form action={renameList} className="flex flex-col gap-4">
+                      <form action={renameList} className="flex flex-col gap-5 mt-2">
                         <input type="hidden" name="listId" value={list.id} />
                         <Input
                           name="name"
                           defaultValue={list.name}
                           required
                           autoFocus
+                          className="h-12 text-base px-4"
                         />
-                        <Button type="submit">Save</Button>
+                        <Button
+                          type="submit"
+                          className="h-12 text-base"
+                        >
+                          Save
+                        </Button>
                       </form>
                     </DialogContent>
                   </Dialog>
                   <form action={deleteList}>
                     <input type="hidden" name="listId" value={list.id} />
-                    <Button variant="destructive" size="sm" type="submit">
+                    <Button variant="destructive" className="text-base" type="submit">
                       Delete
                     </Button>
                   </form>

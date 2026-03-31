@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { appDb } from "@/db/app";
 import { lists, listDirectors } from "@/db/app-schema";
 import { eq, and } from "drizzle-orm";
-import { verifySession } from "@/lib/dal";
+import { verifySession, getOptionalSession } from "@/lib/dal";
+import { getMovieResults } from "@/lib/queries/movies";
 
 export async function createList(formData: FormData) {
   const session = await verifySession();
@@ -94,4 +95,33 @@ export async function updateListDirectors(
   }
 
   revalidatePath(`/list/${listId}`);
+}
+
+const MOVIE_PAGE_SIZE = 50;
+
+export async function fetchMoviePage(listId: string, page: number) {
+  const session = await getOptionalSession();
+
+  const list = await appDb.query.lists.findFirst({
+    where: eq(lists.id, listId),
+  });
+
+  if (!list) {
+    return { movies: [] as never[], hasMore: false };
+  }
+
+  if (!list.isPublic && session?.userId !== list.userId) {
+    return { movies: [] as never[], hasMore: false };
+  }
+
+  const directors = await appDb.query.listDirectors.findMany({
+    where: eq(listDirectors.listId, listId),
+  });
+
+  const directorNames = directors.map((d) => d.directorName);
+
+  return getMovieResults(directorNames, list.yearFrom, list.yearTo, {
+    limit: MOVIE_PAGE_SIZE,
+    offset: page * MOVIE_PAGE_SIZE,
+  });
 }

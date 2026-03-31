@@ -7,21 +7,24 @@ export async function Navbar() {
   const session = await getOptionalSession();
 
   return (
-    <header className="border-b bg-background">
-      <div className="container mx-auto flex h-14 items-center justify-between px-4">
-        <Link href={session ? "/lists" : "/"} className="text-lg font-semibold">
+    <header className="border-b border-border/50 bg-background/80 backdrop-blur-md sticky top-0 z-50">
+      <div className="container mx-auto flex h-16 items-center justify-between px-6">
+        <Link
+          href={session ? "/lists" : "/"}
+          className="font-heading text-xl font-semibold tracking-wide transition-colors"
+        >
           MovieDB
         </Link>
-        <nav className="flex items-center gap-2">
+        <nav className="flex items-center gap-3">
           {session ? (
             <>
               <Link href="/lists">
-                <Button variant="ghost" size="sm">
+                <Button variant="ghost" className="text-base">
                   My Lists
                 </Button>
               </Link>
               <form action={logout}>
-                <Button variant="outline" size="sm" type="submit">
+                <Button variant="outline" className="text-base" type="submit">
                   Log Out
                 </Button>
               </form>
@@ -29,12 +32,14 @@ export async function Navbar() {
           ) : (
             <>
               <Link href="/login">
-                <Button variant="ghost" size="sm">
+                <Button variant="ghost" className="text-base">
                   Log In
                 </Button>
               </Link>
               <Link href="/signup">
-                <Button size="sm">Sign Up</Button>
+                <Button className="text-base">
+                  Sign Up
+                </Button>
               </Link>
             </>
           )}

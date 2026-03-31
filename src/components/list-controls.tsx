@@ -43,10 +43,10 @@ export function ListControls({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
+      <div className="flex flex-col gap-5">
         <div>
-          <Label className="text-sm font-medium mb-2 block">Directors</Label>
+          <Label className="text-base font-medium mb-3 block">Directors</Label>
           <DirectorSearch
             directors={directors}
             onDirectorsChange={setDirectors}
@@ -54,9 +54,9 @@ export function ListControls({
           />
         </div>
 
-        <div className="flex gap-4">
+        <div className="flex gap-5">
           <div className="flex-1">
-            <Label htmlFor="yearFrom" className="text-sm font-medium mb-2 block">
+            <Label htmlFor="yearFrom" className="text-base font-medium mb-3 block">
               Year From
             </Label>
             <Input
@@ -66,10 +66,11 @@ export function ListControls({
               value={yearFrom}
               onChange={(e) => setYearFrom(e.target.value)}
               disabled={readOnly}
+              className="h-12 text-base px-4"
             />
           </div>
           <div className="flex-1">
-            <Label htmlFor="yearTo" className="text-sm font-medium mb-2 block">
+            <Label htmlFor="yearTo" className="text-base font-medium mb-3 block">
               Year To
             </Label>
             <Input
@@ -79,23 +80,28 @@ export function ListControls({
               value={yearTo}
               onChange={(e) => setYearTo(e.target.value)}
               disabled={readOnly}
+              className="h-12 text-base px-4"
             />
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <Switch
             id="isPublic"
             checked={isPublic}
             onCheckedChange={setIsPublic}
             disabled={readOnly}
           />
-          <Label htmlFor="isPublic">Public list</Label>
+          <Label htmlFor="isPublic" className="text-base">Public list</Label>
         </div>
       </div>
 
       {!readOnly && (
-        <Button onClick={handleSave} disabled={isPending}>
+        <Button
+          onClick={handleSave}
+          disabled={isPending}
+          className="h-12 text-base"
+        >
           {isPending ? "Saving..." : "Apply & Search"}
         </Button>
       )}

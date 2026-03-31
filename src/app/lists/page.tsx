@@ -13,9 +13,9 @@ export default async function ListsPage() {
   });
 
   return (
-    <div className="container mx-auto max-w-4xl px-4 py-8">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">My Lists</h1>
+    <div className="container mx-auto max-w-4xl px-6 py-12">
+      <div className="flex items-center justify-between mb-8">
+        <h1 className="font-heading text-4xl font-bold tracking-tight">My Lists</h1>
       </div>
       <ListsClient lists={userLists} />
     </div>

@@ -939,3 +939,20 @@ Use this core libs:
 2. shadcn components
 3. frizzle for sqlite
 4. use react server components to render table, for example. Or to just get data
+
+
+---
+
+What I want to change:
+1. Use shadcn slider
+2. Improve filterer look - make it more vertical
+3. Remove weird glowing effect
+4. Create index if not exists:
+
+CREATE INDEX idx_ratings_rating_votes ON ratings (rating DESC, votes, title_id);
+CREATE INDEX idx_titles_type_premiered ON titles (type, premiered, title_id);
+5. Director search doesn't work
+6. Proxy doesn't work
+7. Make public list toggle separate from saving form
+8. stream posters
+9. why tmdb even cache fetching is slow?
