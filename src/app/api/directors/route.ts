@@ -1,6 +1,5 @@
-import { imdbDb } from "@/db/imdb";
-import { people, crew } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { imdbDb, imdbDbInit } from "@/db/imdb";
+import { sql } from "drizzle-orm";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -10,14 +9,11 @@ export async function GET(request: Request) {
     return Response.json([]);
   }
 
-  const results = await imdbDb
-    .selectDistinct({ name: people.name })
-    .from(people)
-    .innerJoin(crew, eq(people.personId, crew.personId))
-    .where(
-      sql`${people.name} LIKE ${`%${q}%`} AND (${crew.category} = 'director' OR ${crew.category} = 'writer')`
-    )
-    .limit(10);
+  await imdbDbInit;
+
+  const results = await imdbDb.all<{ name: string }>(
+    sql`SELECT DISTINCT f.name FROM people_fts f WHERE f.name MATCH ${q} AND EXISTS (SELECT 1 FROM crew c WHERE c.person_id = f.person_id AND c.category IN ('director', 'writer')) LIMIT 10`,
+  );
 
   return Response.json(results.map((r) => r.name).filter(Boolean));
 }

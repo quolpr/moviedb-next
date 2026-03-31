@@ -1,5 +1,5 @@
 import { appDb } from "@/db/app";
-import { imdbDb } from "@/db/imdb";
+import { imdbDb, imdbDbInit } from "@/db/imdb";
 import { tmdbCache } from "@/db/app-schema";
 import { crew, people, ratings } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
@@ -69,6 +69,7 @@ async function getOrFetchTMDBData(
 }
 
 async function fetchCrewInfoAndRating(imdbId: string) {
+  await imdbDbInit;
   const crewRows = await imdbDb
     .select({
       type: crew.category,

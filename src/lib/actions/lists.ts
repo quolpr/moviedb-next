@@ -97,6 +97,17 @@ export async function updateListDirectors(
   revalidatePath(`/list/${listId}`);
 }
 
+export async function searchMovies(
+  directors: string[],
+  yearFrom: number | null,
+  yearTo: number | null,
+) {
+  return getMovieResults(directors, yearFrom, yearTo, {
+    limit: MOVIE_PAGE_SIZE,
+    offset: 0,
+  });
+}
+
 const MOVIE_PAGE_SIZE = 50;
 
 export async function fetchMoviePage(listId: string, page: number) {

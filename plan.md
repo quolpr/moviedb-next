@@ -951,6 +951,32 @@ What I want to change:
 
 CREATE INDEX idx_ratings_rating_votes ON ratings (rating DESC, votes, title_id);
 CREATE INDEX idx_titles_type_premiered ON titles (type, premiered, title_id);
+
+CREATE VIRTUAL TABLE people_fts USING fts5(
+    person_id UNINDEXED, -- We store it to join, but don't need to search substrings of IDs
+    name,
+    content='people',
+    tokenize='trigram'
+);
+
+-- Backfill the index with existing data
+INSERT INTO people_fts(person_id, name) 
+SELECT person_id, name FROM people;
+
+CREATE TRIGGER people_ai AFTER INSERT ON people BEGIN
+  INSERT INTO people_fts(person_id, name) VALUES (new.person_id, new.name);
+END;
+
+
+CREATE TRIGGER people_ad AFTER DELETE ON people BEGIN
+  INSERT INTO people_fts(people_fts, person_id, name) VALUES('delete', old.person_id, old.name);
+END;
+
+CREATE TRIGGER people_au AFTER UPDATE ON people BEGIN
+  INSERT INTO people_fts(people_fts, person_id, name) VALUES('delete', old.person_id, old.name);
+  INSERT INTO people_fts(person_id, name) VALUES (new.person_id, new.name);
+END;
+
 5. Director search doesn't work
 6. Proxy doesn't work
 7. Make public list toggle separate from saving form
