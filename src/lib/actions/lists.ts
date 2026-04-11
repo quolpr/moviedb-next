@@ -5,9 +5,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { appDb } from "@/db/app";
 import { lists, listDirectors } from "@/db/app-schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { verifySession, getOptionalSession } from "@/lib/dal";
 import { getMovieResults } from "@/lib/queries/movies";
+import { enrichMovies } from "@/lib/movie-details";
+import { imdbDb, imdbDbInit } from "@/db/imdb";
 
 export async function createList(formData: FormData) {
   const session = await verifySession();
@@ -97,20 +99,33 @@ export async function updateListDirectors(
   revalidatePath(`/list/${listId}`);
 }
 
-export async function searchMovies(
-  directors: string[],
-  yearFrom: number | null,
-  yearTo: number | null,
-) {
-  return getMovieResults(directors, yearFrom, yearTo, {
-    limit: MOVIE_PAGE_SIZE,
-    offset: 0,
-  });
+export async function searchDirectorSuggestions(query: string) {
+  const normalizedQuery = query.trim();
+
+  if (normalizedQuery.length < 2) {
+    return [] as string[];
+  }
+
+  await imdbDbInit;
+
+  const results = await imdbDb.all<{ name: string }>(
+    sql`SELECT DISTINCT f.name FROM people_fts f WHERE f.name MATCH ${normalizedQuery} AND EXISTS (SELECT 1 FROM crew c WHERE c.person_id = f.person_id AND c.category IN ('director', 'writer')) LIMIT 10`,
+  );
+
+  return results.map((result) => result.name).filter(Boolean);
 }
 
 const MOVIE_PAGE_SIZE = 50;
 
-export async function fetchMoviePage(listId: string, page: number) {
+export async function fetchMoviePage(
+  listId: string,
+  page: number,
+  filters?: {
+    directors?: string[];
+    yearFrom?: number | null;
+    yearTo?: number | null;
+  },
+) {
   const session = await getOptionalSession();
 
   const list = await appDb.query.lists.findFirst({
@@ -125,14 +140,26 @@ export async function fetchMoviePage(listId: string, page: number) {
     return { movies: [] as never[], hasMore: false };
   }
 
-  const directors = await appDb.query.listDirectors.findMany({
-    where: eq(listDirectors.listId, listId),
-  });
+  const directorNames =
+    filters?.directors ??
+    (
+      await appDb.query.listDirectors.findMany({
+        where: eq(listDirectors.listId, listId),
+      })
+    ).map((d) => d.directorName);
 
-  const directorNames = directors.map((d) => d.directorName);
+  const result = await getMovieResults(
+    directorNames,
+    filters?.yearFrom ?? list.yearFrom,
+    filters?.yearTo ?? list.yearTo,
+    {
+      limit: MOVIE_PAGE_SIZE,
+      offset: page * MOVIE_PAGE_SIZE,
+    },
+  );
 
-  return getMovieResults(directorNames, list.yearFrom, list.yearTo, {
-    limit: MOVIE_PAGE_SIZE,
-    offset: page * MOVIE_PAGE_SIZE,
-  });
+  return {
+    ...result,
+    movies: await enrichMovies(result.movies),
+  };
 }

@@ -1,54 +1,71 @@
-"use client";
-
-import { useState } from "react";
 import { ListControls } from "@/components/list-controls";
 import { MovieGrid } from "@/components/movie-grid";
-import type { MovieResult } from "@/lib/queries/movies";
+import type { EnrichedMovieResult } from "@/lib/movie-details";
 
 type ListViewProps = {
   listId: string;
-  directors: string[];
+  savedDirectors: string[];
+  currentDirectors: string[];
   isPublic: boolean;
-  yearFrom: number | null;
-  yearTo: number | null;
+  savedYearFrom: number | null;
+  savedYearTo: number | null;
+  currentYearFrom: number | null;
+  currentYearTo: number | null;
   readOnly: boolean;
-  initialMovies: MovieResult[];
+  initialMovies: EnrichedMovieResult[];
   initialHasMore: boolean;
 };
 
 export function ListView({
   listId,
-  directors,
+  savedDirectors,
+  currentDirectors,
   isPublic,
-  yearFrom,
-  yearTo,
+  savedYearFrom,
+  savedYearTo,
+  currentYearFrom,
+  currentYearTo,
   readOnly,
   initialMovies,
   initialHasMore,
 }: ListViewProps) {
-  const [movies, setMovies] = useState(initialMovies);
-  const [hasMore, setHasMore] = useState(initialHasMore);
+  const controlsKey = [
+    savedDirectors.join("|"),
+    currentDirectors.join("|"),
+    String(isPublic),
+    savedYearFrom ?? "",
+    savedYearTo ?? "",
+    currentYearFrom ?? "",
+    currentYearTo ?? "",
+  ].join(":");
 
   return (
     <>
       <div className="px-6 mb-10">
         <div className="max-w-xl mx-auto">
           <ListControls
+            key={controlsKey}
             listId={listId}
-            directors={directors}
+            savedDirectors={savedDirectors}
+            currentDirectors={currentDirectors}
             isPublic={isPublic}
-            yearFrom={yearFrom}
-            yearTo={yearTo}
+            savedYearFrom={savedYearFrom}
+            savedYearTo={savedYearTo}
+            currentYearFrom={currentYearFrom}
+            currentYearTo={currentYearTo}
             readOnly={readOnly}
-            onSearchResults={(m, more) => {
-              setMovies(m);
-              setHasMore(more);
-            }}
           />
         </div>
       </div>
 
-      <MovieGrid initialMovies={movies} listId={listId} hasMore={hasMore} />
+      <MovieGrid
+        initialMovies={initialMovies}
+        listId={listId}
+        hasMore={initialHasMore}
+        directors={currentDirectors}
+        yearFrom={currentYearFrom}
+        yearTo={currentYearTo}
+      />
     </>
   );
 }

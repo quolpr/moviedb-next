@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Search, Save } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -10,18 +11,18 @@ import { DirectorSearch } from "@/components/director-search";
 import {
   updateListSettings,
   updateListDirectors,
-  searchMovies,
 } from "@/lib/actions/lists";
-import type { MovieResult } from "@/lib/queries/movies";
 
 type ListControlsProps = {
   listId: string;
-  directors: string[];
+  savedDirectors: string[];
+  currentDirectors: string[];
   isPublic: boolean;
-  yearFrom: number | null;
-  yearTo: number | null;
+  savedYearFrom: number | null;
+  savedYearTo: number | null;
+  currentYearFrom: number | null;
+  currentYearTo: number | null;
   readOnly?: boolean;
-  onSearchResults: (movies: MovieResult[], hasMore: boolean) => void;
 };
 
 type FilterState = {
@@ -43,39 +44,40 @@ const minYear = 1874;
 
 export function ListControls({
   listId,
-  directors: initialDirectors,
+  savedDirectors,
+  currentDirectors,
   isPublic: initialPublic,
-  yearFrom: initialYearFrom,
-  yearTo: initialYearTo,
+  savedYearFrom,
+  savedYearTo,
+  currentYearFrom,
+  currentYearTo,
   readOnly,
-  onSearchResults,
 }: ListControlsProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const currentYear = new Date().getFullYear();
 
   const initialFilters: FilterState = {
-    directors: initialDirectors,
-    yearFrom: initialYearFrom ?? minYear,
-    yearTo: initialYearTo ?? currentYear,
+    directors: currentDirectors,
+    yearFrom: currentYearFrom ?? minYear,
+    yearTo: currentYearTo ?? currentYear,
   };
 
-  const [directors, setDirectors] = useState(initialDirectors);
+  const persistedFilters: FilterState = {
+    directors: savedDirectors,
+    yearFrom: savedYearFrom ?? minYear,
+    yearTo: savedYearTo ?? currentYear,
+  };
+
+  const [directors, setDirectors] = useState(currentDirectors);
   const [yearRange, setYearRange] = useState([
     initialFilters.yearFrom,
     initialFilters.yearTo,
   ]);
   const [yearFromText, setYearFromText] = useState(String(initialFilters.yearFrom));
   const [yearToText, setYearToText] = useState(String(initialFilters.yearTo));
-
-  function updateYearRange(next: number[]) {
-    setYearRange(next);
-    setYearFromText(String(next[0]));
-    setYearToText(String(next[1]));
-  }
-
-  // Track what was last searched and last saved
   const [searchedFilters, setSearchedFilters] = useState(initialFilters);
-  const [savedFilters, setSavedFilters] = useState(initialFilters);
-
+  const [savedFilters, setSavedFilters] = useState(persistedFilters);
   const [isPublic, setIsPublic] = useState(initialPublic);
   const [isPublicPending, startPublicTransition] = useTransition();
   const [isSearching, startSearchTransition] = useTransition();
@@ -90,15 +92,35 @@ export function ListControls({
   const hasUnsearchedChanges = !filtersEqual(currentFilters, searchedFilters);
   const hasUnsavedChanges = !filtersEqual(currentFilters, savedFilters);
 
+  function updateYearRange(next: number[]) {
+    setYearRange(next);
+    setYearFromText(String(next[0]));
+    setYearToText(String(next[1]));
+  }
+
+  function buildSearchUrl(filters: FilterState) {
+    const params = new URLSearchParams();
+
+    for (const director of filters.directors) {
+      params.append("director", director);
+    }
+
+    if (filters.yearFrom !== minYear) {
+      params.set("yearFrom", String(filters.yearFrom));
+    }
+
+    if (filters.yearTo !== currentYear) {
+      params.set("yearTo", String(filters.yearTo));
+    }
+
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  }
+
   function handleSearch() {
     const snapshot = { ...currentFilters };
     startSearchTransition(async () => {
-      const result = await searchMovies(
-        snapshot.directors,
-        snapshot.yearFrom === minYear ? null : snapshot.yearFrom,
-        snapshot.yearTo === currentYear ? null : snapshot.yearTo,
-      );
-      onSearchResults(result.movies, result.hasMore);
+      router.push(buildSearchUrl(snapshot));
       setSearchedFilters(snapshot);
     });
   }
@@ -112,6 +134,9 @@ export function ListControls({
       });
       await updateListDirectors(listId, snapshot.directors);
       setSavedFilters(snapshot);
+      setSearchedFilters(snapshot);
+      router.replace(pathname);
+      router.refresh();
     });
   }
 
@@ -119,6 +144,7 @@ export function ListControls({
     setIsPublic(checked);
     startPublicTransition(async () => {
       await updateListSettings(listId, { isPublic: checked });
+      router.refresh();
     });
   }
 
@@ -126,7 +152,7 @@ export function ListControls({
     <div className="flex flex-col gap-7">
       <div className="flex flex-col gap-5">
         <div>
-          <Label className="text-base font-medium mb-3 block">Directors</Label>
+          <Label className="mb-3 block text-base font-medium">Directors</Label>
           <DirectorSearch
             directors={directors}
             onDirectorsChange={setDirectors}
@@ -134,29 +160,31 @@ export function ListControls({
         </div>
 
         <div>
-          <Label className="text-base font-medium mb-3 block">Year Range</Label>
-          <div className="flex items-center gap-3 mb-3">
+          <Label className="mb-3 block text-base font-medium">Year Range</Label>
+          <div className="mb-3 flex items-center gap-3">
             <input
               type="text"
               inputMode="numeric"
               value={yearFromText}
               onChange={(e) => setYearFromText(e.target.value.replace(/[^\d]/g, ""))}
               onBlur={() => {
-                const v = Number(yearFromText);
-                if (!isNaN(v) && v >= minYear && v <= yearRange[1]) {
-                  updateYearRange([v, yearRange[1]]);
+                const value = Number(yearFromText);
+                if (!Number.isNaN(value) && value >= minYear && value <= yearRange[1]) {
+                  updateYearRange([value, yearRange[1]]);
                 } else {
                   setYearFromText(String(yearRange[0]));
                 }
               }}
-              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              className="h-8 w-[4.5rem] rounded-md border border-input bg-transparent px-2 text-sm tabular-nums text-center outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+              className="h-8 w-[4.5rem] rounded-md border border-input bg-transparent px-2 text-center text-sm tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
             <div className="flex-1 px-1">
               <Slider
                 value={yearRange}
-                onValueChange={(v) =>
-                  updateYearRange(Array.isArray(v) ? [...v] : [v])
+                onValueChange={(value) =>
+                  updateYearRange(Array.isArray(value) ? [...value] : [value])
                 }
                 min={minYear}
                 max={currentYear}
@@ -169,15 +197,17 @@ export function ListControls({
               value={yearToText}
               onChange={(e) => setYearToText(e.target.value.replace(/[^\d]/g, ""))}
               onBlur={() => {
-                const v = Number(yearToText);
-                if (!isNaN(v) && v >= yearRange[0] && v <= currentYear) {
-                  updateYearRange([yearRange[0], v]);
+                const value = Number(yearToText);
+                if (!Number.isNaN(value) && value >= yearRange[0] && value <= currentYear) {
+                  updateYearRange([yearRange[0], value]);
                 } else {
                   setYearToText(String(yearRange[1]));
                 }
               }}
-              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              className="h-8 w-[4.5rem] rounded-md border border-input bg-transparent px-2 text-sm tabular-nums text-center outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+              className="h-8 w-[4.5rem] rounded-md border border-input bg-transparent px-2 text-center text-sm tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </div>
         </div>
@@ -187,7 +217,7 @@ export function ListControls({
         <Button
           onClick={handleSearch}
           disabled={!hasUnsearchedChanges || isSearching}
-          className="h-12 text-base flex-1"
+          className="h-12 flex-1 text-base"
         >
           <Search className="size-4" />
           {isSearching ? "Searching..." : "Search"}
@@ -197,7 +227,7 @@ export function ListControls({
             onClick={handleSave}
             disabled={!hasUnsavedChanges || isSaving}
             variant="outline"
-            className="h-12 text-base flex-1"
+            className="h-12 flex-1 text-base"
           >
             <Save className="size-4" />
             {isSaving ? "Saving..." : "Save"}
@@ -206,14 +236,14 @@ export function ListControls({
       </div>
 
       {!readOnly && (
-        <div className="flex items-center gap-3 cursor-pointer">
+        <div className="flex cursor-pointer items-center gap-3">
           <Switch
             id="isPublic"
             checked={isPublic}
             onCheckedChange={handleTogglePublic}
             disabled={isPublicPending}
           />
-          <Label htmlFor="isPublic" className="text-base cursor-pointer">
+          <Label htmlFor="isPublic" className="cursor-pointer text-base">
             Public list
           </Label>
         </div>

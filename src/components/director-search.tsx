@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { XIcon } from "lucide-react";
+import { searchDirectorSuggestions } from "@/lib/actions/lists";
 
 type DirectorSearchProps = {
   directors: string[];
@@ -22,25 +23,56 @@ export function DirectorSearch({
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const fetchSuggestions = useCallback(async (q: string) => {
-    if (q.length < 2) {
-      setSuggestions([]);
-      return;
-    }
-    try {
-      const res = await fetch(`/api/directors?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      setSuggestions(data);
-    } catch {
-      setSuggestions([]);
-    }
-  }, []);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchSuggestions(query), 200);
-    return () => clearTimeout(timer);
-  }, [query, fetchSuggestions]);
+    const normalizedQuery = query.trim();
+
+    abortRef.current?.abort();
+
+    if (normalizedQuery.length < 2) {
+      return;
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          controller.signal.throwIfAborted();
+          const data = await searchDirectorSuggestions(normalizedQuery);
+          controller.signal.throwIfAborted();
+
+          if (requestId !== requestIdRef.current) {
+            return;
+          }
+
+          setSuggestions(data);
+          setHighlightIndex(-1);
+        } catch (error) {
+          if (
+            error instanceof DOMException &&
+            error.name === "AbortError"
+          ) {
+            return;
+          }
+
+          if (requestId === requestIdRef.current) {
+            setSuggestions([]);
+            setHighlightIndex(-1);
+          }
+        }
+      })();
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -115,9 +147,13 @@ export function DirectorSearch({
             ref={inputRef}
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value);
+              const nextQuery = e.target.value;
+              setQuery(nextQuery);
               setShowSuggestions(true);
               setHighlightIndex(-1);
+              if (nextQuery.trim().length < 2) {
+                setSuggestions([]);
+              }
             }}
             onFocus={() => setShowSuggestions(true)}
             onKeyDown={handleKeyDown}
