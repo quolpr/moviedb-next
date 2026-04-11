@@ -1,6 +1,6 @@
 import { appDb } from "@/db/app";
 import { tmdbCache } from "@/db/app-schema";
-import { imdbDb, imdbDbInit } from "@/db/imdb";
+import { getImdbDb } from "@/db/imdb";
 import { crew, people, ratings } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { MovieResult } from "@/lib/queries/movies";
@@ -89,7 +89,7 @@ async function getOrFetchTMDBData(
 }
 
 async function fetchCrewInfoAndRating(imdbId: string) {
-  await imdbDbInit;
+  const imdbDb = getImdbDb();
 
   const crewRows = await imdbDb
     .select({
@@ -108,7 +108,19 @@ async function fetchCrewInfoAndRating(imdbId: string) {
     .limit(1);
 
   return {
-    crew: crewRows,
+    crew: crewRows.flatMap((member) => {
+      if (!member.type || !member.name) {
+        return [];
+      }
+
+      return [
+        {
+          type: member.type,
+          name: member.name,
+          id: member.id,
+        },
+      ];
+    }),
     imdbRating: ratingRow[0]?.rating ?? null,
   };
 }

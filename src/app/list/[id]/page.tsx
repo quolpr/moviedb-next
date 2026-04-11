@@ -7,24 +7,12 @@ import { getOptionalSession } from "@/lib/dal";
 import { enrichMovies } from "@/lib/movie-details";
 import { getMovieResults } from "@/lib/queries/movies";
 
-type ListPageSearchParams = {
-  director?: string | string[];
-  yearFrom?: string;
-  yearTo?: string;
-};
-
 export default async function ListDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<ListPageSearchParams>;
 }) {
-  const [{ id }, currentSearchParams, session] = await Promise.all([
-    params,
-    searchParams,
-    getOptionalSession(),
-  ]);
+  const [{ id }, session] = await Promise.all([params, getOptionalSession()]);
 
   const list = await appDb.query.lists.findFirst({
     where: eq(lists.id, id),
@@ -50,24 +38,10 @@ export default async function ListDetailPage({
   });
   const savedDirectorNames = directors.map((director) => director.directorName);
 
-  const searchDirectors = currentSearchParams.director;
-  const activeDirectors =
-    typeof searchDirectors === "string"
-      ? [searchDirectors]
-      : Array.isArray(searchDirectors)
-        ? searchDirectors.filter(Boolean)
-        : savedDirectorNames;
-
-  const rawYearFrom = Number(currentSearchParams.yearFrom);
-  const rawYearTo = Number(currentSearchParams.yearTo);
-
-  const activeYearFrom = Number.isFinite(rawYearFrom) ? rawYearFrom : list.yearFrom;
-  const activeYearTo = Number.isFinite(rawYearTo) ? rawYearTo : list.yearTo;
-
   const { movies, hasMore } = await getMovieResults(
-    activeDirectors,
-    activeYearFrom,
-    activeYearTo,
+    savedDirectorNames,
+    list.yearFrom,
+    list.yearTo,
     { limit: 50, offset: 0 },
   );
   const enrichedMovies = await enrichMovies(movies);
@@ -83,12 +57,12 @@ export default async function ListDetailPage({
       <ListView
         listId={id}
         savedDirectors={savedDirectorNames}
-        currentDirectors={activeDirectors}
+        currentDirectors={savedDirectorNames}
         isPublic={list.isPublic}
         savedYearFrom={list.yearFrom}
         savedYearTo={list.yearTo}
-        currentYearFrom={activeYearFrom}
-        currentYearTo={activeYearTo}
+        currentYearFrom={list.yearFrom}
+        currentYearTo={list.yearTo}
         readOnly={!isOwner}
         initialMovies={enrichedMovies}
         initialHasMore={hasMore}

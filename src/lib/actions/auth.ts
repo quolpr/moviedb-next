@@ -6,8 +6,9 @@ import { z } from "zod/v4";
 import { redirect } from "next/navigation";
 import { appDb } from "@/db/app";
 import { users } from "@/db/app-schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createSession, deleteSession } from "@/lib/session";
+import { ensureAdminBootstrap } from "@/lib/dal";
 
 const SignupSchema = z.object({
   username: z
@@ -54,6 +55,7 @@ export async function signup(
   }
 
   const { username, password } = validatedFields.data;
+  await ensureAdminBootstrap();
 
   const existing = await appDb.query.users.findFirst({
     where: eq(users.username, username),
@@ -67,11 +69,15 @@ export async function signup(
 
   const passwordHash = await bcrypt.hash(password, 10);
   const id = uuidv4();
+  const [{ count }] = await appDb
+    .select({ count: sql<number>`count(*)` })
+    .from(users);
 
   await appDb.insert(users).values({
     id,
     username,
     passwordHash,
+    isAdmin: count === 0,
   });
 
   await createSession(id);
@@ -98,6 +104,7 @@ export async function login(
   }
 
   const { username, password } = validatedFields.data;
+  await ensureAdminBootstrap();
 
   const user = await appDb.query.users.findFirst({
     where: eq(users.username, username),

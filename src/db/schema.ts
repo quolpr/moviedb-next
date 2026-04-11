@@ -1,4 +1,4 @@
-import { index, int, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const titles = sqliteTable(
   "titles",
@@ -41,6 +41,7 @@ export const crew = sqliteTable(
   "crew",
   {
     titleId: text("title_id").references(() => titles.titleId),
+    ordering: integer("ordering"),
     personId: text("person_id"),
     category: text("category"),
     job: text("job"),
@@ -85,6 +86,6 @@ export const ratings = sqliteTable("ratings", {
   titleId: text("title_id")
     .primaryKey()
     .references(() => titles.titleId),
-  rating: integer("rating"),
+  rating: real("rating"),
   votes: integer("votes"),
 });

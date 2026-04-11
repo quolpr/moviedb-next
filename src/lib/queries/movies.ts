@@ -1,4 +1,4 @@
-import { imdbDb, imdbDbInit } from "@/db/imdb";
+import { getImdbDb } from "@/db/imdb";
 import { titles, people, crew, ratings, episodes } from "@/db/schema";
 import { eq, and, sql, inArray, isNotNull, gt, gte, lte } from "drizzle-orm";
 
@@ -23,7 +23,7 @@ export async function getMovieResults(
   yearTo: number | null,
   { limit = PAGE_SIZE, offset = 0 }: { limit?: number; offset?: number } = {},
 ): Promise<{ movies: MovieResult[]; hasMore: boolean }> {
-  await imdbDbInit;
+  const imdbDb = getImdbDb();
 
   const conditions = [
     sql`${crew.category} IN ('director', 'writer', 'creator')`,

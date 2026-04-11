@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Search, Save } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -23,6 +23,11 @@ type ListControlsProps = {
   currentYearFrom: number | null;
   currentYearTo: number | null;
   readOnly?: boolean;
+  onSearch?: (filters: {
+    directors: string[];
+    yearFrom: number;
+    yearTo: number;
+  }) => void;
 };
 
 type FilterState = {
@@ -52,9 +57,9 @@ export function ListControls({
   currentYearFrom,
   currentYearTo,
   readOnly,
+  onSearch,
 }: ListControlsProps) {
   const router = useRouter();
-  const pathname = usePathname();
   const currentYear = new Date().getFullYear();
 
   const initialFilters: FilterState = {
@@ -98,29 +103,10 @@ export function ListControls({
     setYearToText(String(next[1]));
   }
 
-  function buildSearchUrl(filters: FilterState) {
-    const params = new URLSearchParams();
-
-    for (const director of filters.directors) {
-      params.append("director", director);
-    }
-
-    if (filters.yearFrom !== minYear) {
-      params.set("yearFrom", String(filters.yearFrom));
-    }
-
-    if (filters.yearTo !== currentYear) {
-      params.set("yearTo", String(filters.yearTo));
-    }
-
-    const query = params.toString();
-    return query ? `${pathname}?${query}` : pathname;
-  }
-
   function handleSearch() {
     const snapshot = { ...currentFilters };
-    startSearchTransition(async () => {
-      router.push(buildSearchUrl(snapshot));
+    startSearchTransition(() => {
+      onSearch?.(snapshot);
       setSearchedFilters(snapshot);
     });
   }
@@ -135,8 +121,7 @@ export function ListControls({
       await updateListDirectors(listId, snapshot.directors);
       setSavedFilters(snapshot);
       setSearchedFilters(snapshot);
-      router.replace(pathname);
-      router.refresh();
+      onSearch?.(snapshot);
     });
   }
 

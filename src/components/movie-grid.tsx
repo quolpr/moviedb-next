@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,12 +31,42 @@ export function MovieGrid({
   const [loading, setLoading] = useState(false);
   const pageRef = useRef(1);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const hasMountedRef = useRef(false);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     setMovies(initialMovies);
     setHasMore(initialHasMore);
     pageRef.current = 1;
   }, [initialHasMore, initialMovies]);
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+    setLoading(true);
+
+    void fetchMoviePage(listId, 0, {
+      directors,
+      yearFrom,
+      yearTo,
+    })
+      .then((result) => {
+        if (requestIdRef.current !== requestId) return;
+        setMovies(result.movies);
+        setHasMore(result.hasMore);
+        pageRef.current = 1;
+      })
+      .finally(() => {
+        if (requestIdRef.current === requestId) {
+          setLoading(false);
+        }
+      });
+  }, [directors, listId, yearFrom, yearTo]);
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) return;
@@ -99,10 +130,12 @@ export function MovieGrid({
             >
               <div className="relative aspect-[2/3]">
                 {tmdb?.poster_path ? (
-                  <img
+                  <Image
                     src={`/api/image${tmdb.poster_path}`}
                     alt={`Poster for ${movie.primary_title}`}
-                    className="h-full w-full object-cover"
+                    fill
+                    sizes="(min-width: 1024px) 20vw, (min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    className="object-cover"
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground/60">

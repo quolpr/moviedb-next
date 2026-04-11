@@ -4,6 +4,7 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -53,4 +54,49 @@ export const tmdbCache = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.imdbId, table.type, table.lang] }),
   ]
+);
+
+export const imdbImportJobs = sqliteTable(
+  "imdb_import_jobs",
+  {
+    id: text("id").primaryKey(),
+    status: text("status").notNull(),
+    phase: text("phase").notNull(),
+    message: text("message").notNull(),
+    currentFile: text("current_file"),
+    currentTable: text("current_table"),
+    fileIndex: integer("file_index").notNull().default(0),
+    totalFiles: integer("total_files").notNull().default(0),
+    rowsProcessed: integer("rows_processed").notNull().default(0),
+    totalRows: integer("total_rows").notNull().default(0),
+    error: text("error"),
+    startedByUserId: text("started_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp" }),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    index("ix_imdb_import_jobs_started_at").on(table.startedAt),
+    index("ix_imdb_import_jobs_status").on(table.status),
+  ]
+);
+
+export const imdbImportLogs = sqliteTable(
+  "imdb_import_logs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => imdbImportJobs.id, { onDelete: "cascade" }),
+    phase: text("phase").notNull(),
+    message: text("message").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [index("ix_imdb_import_logs_job_id").on(table.jobId)]
 );

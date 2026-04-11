@@ -9,7 +9,7 @@ import { eq, and, sql } from "drizzle-orm";
 import { verifySession, getOptionalSession } from "@/lib/dal";
 import { getMovieResults } from "@/lib/queries/movies";
 import { enrichMovies } from "@/lib/movie-details";
-import { imdbDb, imdbDbInit } from "@/db/imdb";
+import { getImdbDb } from "@/db/imdb";
 
 export async function createList(formData: FormData) {
   const session = await verifySession();
@@ -106,8 +106,7 @@ export async function searchDirectorSuggestions(query: string) {
     return [] as string[];
   }
 
-  await imdbDbInit;
-
+  const imdbDb = getImdbDb();
   const results = await imdbDb.all<{ name: string }>(
     sql`SELECT DISTINCT f.name FROM people_fts f WHERE f.name MATCH ${normalizedQuery} AND EXISTS (SELECT 1 FROM crew c WHERE c.person_id = f.person_id AND c.category IN ('director', 'writer')) LIMIT 10`,
   );

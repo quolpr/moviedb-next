@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { ListControls } from "@/components/list-controls";
 import { MovieGrid } from "@/components/movie-grid";
 import type { EnrichedMovieResult } from "@/lib/movie-details";
@@ -29,6 +32,10 @@ export function ListView({
   initialMovies,
   initialHasMore,
 }: ListViewProps) {
+  const [activeDirectors, setActiveDirectors] = useState(currentDirectors);
+  const [activeYearFrom, setActiveYearFrom] = useState(currentYearFrom);
+  const [activeYearTo, setActiveYearTo] = useState(currentYearTo);
+
   const controlsKey = [
     savedDirectors.join("|"),
     currentDirectors.join("|"),
@@ -38,6 +45,16 @@ export function ListView({
     currentYearFrom ?? "",
     currentYearTo ?? "",
   ].join(":");
+
+  function handleSearch(filters: {
+    directors: string[];
+    yearFrom: number;
+    yearTo: number;
+  }) {
+    setActiveDirectors(filters.directors);
+    setActiveYearFrom(filters.yearFrom);
+    setActiveYearTo(filters.yearTo);
+  }
 
   return (
     <>
@@ -54,6 +71,7 @@ export function ListView({
             currentYearFrom={currentYearFrom}
             currentYearTo={currentYearTo}
             readOnly={readOnly}
+            onSearch={handleSearch}
           />
         </div>
       </div>
@@ -62,9 +80,9 @@ export function ListView({
         initialMovies={initialMovies}
         listId={listId}
         hasMore={initialHasMore}
-        directors={currentDirectors}
-        yearFrom={currentYearFrom}
-        yearTo={currentYearTo}
+        directors={activeDirectors}
+        yearFrom={activeYearFrom}
+        yearTo={activeYearTo}
       />
     </>
   );

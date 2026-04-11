@@ -1014,3 +1014,5 @@ CREATE TRIGGER people_au AFTER UPDATE ON people BEGIN
   INSERT INTO people_fts(people_fts, person_id, name) VALUES('delete', old.person_id, old.name);
   INSERT INTO people_fts(person_id, name) VALUES (new.person_id, new.name);
 END;
+
+also use uuid everywhere
