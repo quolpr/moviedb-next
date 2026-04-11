@@ -1,5 +1,5 @@
 import { imdbDb, imdbDbInit } from "@/db/imdb";
-import { titles, people, crew, ratings } from "@/db/schema";
+import { titles, people, crew, ratings, episodes } from "@/db/schema";
 import { eq, and, sql, inArray, isNotNull, gt, gte, lte } from "drizzle-orm";
 
 const PAGE_SIZE = 50;
@@ -12,9 +12,9 @@ export type MovieResult = {
   genres: string | null;
   rating: number;
   votes: number;
-  name: string;
-  category: string;
-  original_type: string;
+  names: string;
+  display_type: string;
+  type: string;
 };
 
 export async function getMovieResults(
@@ -26,7 +26,7 @@ export async function getMovieResults(
   await imdbDbInit;
 
   const conditions = [
-    sql`(${crew.category} = 'director' OR ${crew.category} = 'writer')`,
+    sql`${crew.category} IN ('director', 'writer', 'creator')`,
     sql`${titles.type} != 'tvEpisode'`,
     isNotNull(ratings.rating),
     gt(ratings.votes, 1000),
@@ -44,7 +44,7 @@ export async function getMovieResults(
   }
 
   const results = (await imdbDb
-    .selectDistinct({
+    .select({
       title_id: titles.titleId,
       primary_title: titles.primaryTitle,
       original_title: titles.originalTitle,
@@ -52,8 +52,8 @@ export async function getMovieResults(
       genres: titles.genres,
       rating: ratings.rating,
       votes: ratings.votes,
-      name: people.name,
-      category: sql<string>`
+      names: sql<string>`GROUP_CONCAT(DISTINCT ${people.name})`,
+      display_type: sql<string>`
         CASE
           WHEN ${titles.type} IN ('movie', 'short', 'tvMovie', 'video') THEN 'Film'
           WHEN ${titles.type} IN ('tvSeries', 'tvMiniSeries', 'tvSpecial', 'tvShort', 'tvPilot') THEN 'TV Series'
@@ -61,13 +61,32 @@ export async function getMovieResults(
           ELSE ${titles.type}
         END
       `,
-      original_type: titles.type,
+      type: titles.type,
     })
-    .from(people)
-    .innerJoin(crew, eq(people.personId, crew.personId))
-    .innerJoin(titles, eq(crew.titleId, titles.titleId))
+    .from(titles)
+    .innerJoin(
+      crew,
+      sql`${titles.titleId} = ${crew.titleId} OR ${titles.titleId} IN (SELECT ${episodes.showTitleId} FROM ${episodes} WHERE ${episodes.episodeTitleId} = ${crew.titleId})`,
+    )
+    .innerJoin(people, eq(crew.personId, people.personId))
     .leftJoin(ratings, eq(titles.titleId, ratings.titleId))
     .where(and(...conditions))
+    .groupBy(
+      titles.titleId,
+      titles.primaryTitle,
+      titles.originalTitle,
+      titles.premiered,
+      titles.genres,
+      ratings.rating,
+      ratings.votes,
+      sql`CASE
+        WHEN ${titles.type} IN ('movie', 'short', 'tvMovie', 'video') THEN 'Film'
+        WHEN ${titles.type} IN ('tvSeries', 'tvMiniSeries', 'tvSpecial', 'tvShort', 'tvPilot') THEN 'TV Series'
+        WHEN ${titles.type} = 'videoGame' THEN 'Video Game'
+        ELSE ${titles.type}
+      END`,
+      titles.type,
+    )
     .orderBy(sql`${ratings.rating} DESC`)
     .limit(limit + 1)
     .offset(offset)) as unknown as MovieResult[];

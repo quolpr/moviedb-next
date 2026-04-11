@@ -63,6 +63,14 @@ export function ListControls({
     initialFilters.yearFrom,
     initialFilters.yearTo,
   ]);
+  const [yearFromText, setYearFromText] = useState(String(initialFilters.yearFrom));
+  const [yearToText, setYearToText] = useState(String(initialFilters.yearTo));
+
+  function updateYearRange(next: number[]) {
+    setYearRange(next);
+    setYearFromText(String(next[0]));
+    setYearToText(String(next[1]));
+  }
 
   // Track what was last searched and last saved
   const [searchedFilters, setSearchedFilters] = useState(initialFilters);
@@ -126,19 +134,52 @@ export function ListControls({
         </div>
 
         <div>
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <Label className="text-base font-medium">Year Range</Label>
-            <span className="text-sm text-muted-foreground">
-              {yearRange[0]} — {yearRange[1]}
-            </span>
+          <Label className="text-base font-medium mb-3 block">Year Range</Label>
+          <div className="flex items-center gap-3 mb-3">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={yearFromText}
+              onChange={(e) => setYearFromText(e.target.value.replace(/[^\d]/g, ""))}
+              onBlur={() => {
+                const v = Number(yearFromText);
+                if (!isNaN(v) && v >= minYear && v <= yearRange[1]) {
+                  updateYearRange([v, yearRange[1]]);
+                } else {
+                  setYearFromText(String(yearRange[0]));
+                }
+              }}
+              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              className="h-8 w-[4.5rem] rounded-md border border-input bg-transparent px-2 text-sm tabular-nums text-center outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+            <div className="flex-1 px-1">
+              <Slider
+                value={yearRange}
+                onValueChange={(v) =>
+                  updateYearRange(Array.isArray(v) ? [...v] : [v])
+                }
+                min={minYear}
+                max={currentYear}
+                step={1}
+              />
+            </div>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={yearToText}
+              onChange={(e) => setYearToText(e.target.value.replace(/[^\d]/g, ""))}
+              onBlur={() => {
+                const v = Number(yearToText);
+                if (!isNaN(v) && v >= yearRange[0] && v <= currentYear) {
+                  updateYearRange([yearRange[0], v]);
+                } else {
+                  setYearToText(String(yearRange[1]));
+                }
+              }}
+              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              className="h-8 w-[4.5rem] rounded-md border border-input bg-transparent px-2 text-sm tabular-nums text-center outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
           </div>
-          <Slider
-            value={yearRange}
-            onValueChange={(v) => setYearRange(Array.isArray(v) ? [...v] : [v])}
-            min={minYear}
-            max={currentYear}
-            step={1}
-          />
         </div>
       </div>
 

@@ -13,9 +13,9 @@ type MovieResult = {
   genres: string | null;
   rating: number;
   votes: number;
-  name: string;
-  category: string;
-  original_type: string;
+  names: string;
+  display_type: string;
+  type: string;
 };
 
 type TMDBData = {
@@ -130,14 +130,14 @@ export function MovieGrid({
     );
   }
 
-  const getDirectors = (tmdb: TMDBData | undefined, fallbackName: string) => {
-    if (!tmdb?.crew) return [fallbackName];
+  const getDirectors = (tmdb: TMDBData | undefined, fallbackNames: string) => {
+    if (!tmdb?.crew) return fallbackNames.split(",");
     let dirs = tmdb.crew
       .filter((m) => m.type === "director")
       .map((d) => d.name);
     if (dirs.length === 0)
       dirs = tmdb.crew.filter((m) => m.type === "writer").map((d) => d.name);
-    if (dirs.length === 0) return [fallbackName];
+    if (dirs.length === 0) return fallbackNames.split(",");
     return dirs;
   };
 
@@ -148,11 +148,11 @@ export function MovieGrid({
           const tmdb = tmdbData[movie.title_id];
           const rating = movie.rating ?? 0;
           const ratingDisplay = Number(rating).toFixed(1);
-          const directors = getDirectors(tmdb, movie.name);
+          const directors = getDirectors(tmdb, movie.names);
 
           return (
             <Card
-              key={`${movie.title_id}-${movie.name}`}
+              key={`${movie.title_id}-${movie.names}`}
               className="overflow-hidden flex flex-col group transition-shadow duration-300 hover:shadow-2xl hover:border-border"
             >
               <div className="aspect-[2/3] relative">
