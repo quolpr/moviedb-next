@@ -1,10 +1,11 @@
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
+import { getImdbDbFileUrl } from "@/lib/db-paths";
 
 export function getImdbClient() {
   return createClient({
-    url: process.env.IMDB_DB_FILE_NAME!,
+    url: getImdbDbFileUrl(),
   });
 }
 

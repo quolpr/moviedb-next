@@ -93,6 +93,8 @@ export type SerializedImportJob = {
   totalFiles: number;
   rowsProcessed: number;
   totalRows: number;
+  downloadedBytes: number;
+  totalDownloadBytes: number;
   error: string | null;
   startedByUserId: string | null;
   startedAt: string;

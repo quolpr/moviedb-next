@@ -150,9 +150,9 @@ const (
 	maxParallel   = 10
 	defaultLang   = "en"
 
-	proxyAddress = "62.60.217.150:80"
-	proxyUser    = "32f1fwfwef"
-	proxyPass    = "r123ifjqwieruhw"
+	proxyAddress = "<configured-proxy-address>"
+	proxyUser    = "<configured-proxy-user>"
+	proxyPass    = "<configured-proxy-password>"
 )
 
 type QueryRequest struct {

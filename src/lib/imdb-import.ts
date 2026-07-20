@@ -5,8 +5,15 @@ import { createInterface } from "node:readline";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { createReadStream, createWriteStream } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { appDb } from "@/db/app";
 import { imdbImportJobs, imdbImportLogs } from "@/db/app-schema";
+import {
+  getImdbDbFileUrl,
+  getImdbDownloadsDir,
+  getImdbTempDir,
+  resolveSqliteFilePath,
+} from "@/lib/db-paths";
 import {
   IMDB_DATASETS,
   type ImportPhase,
@@ -14,10 +21,13 @@ import {
   type SerializedImportJob,
   type SerializedImportLog,
 } from "@/lib/imdb-import-shared";
+import { requestExternalStream } from "@/lib/external-http";
+import { getActiveProxyUrl } from "@/lib/proxy-settings";
 
 const IMDB_DATASET_BASE_URL = "https://datasets.imdbws.com";
-const INSERT_BATCH_SIZE = 500;
+const INSERT_BATCH_SIZE = 5_000;
 const PROGRESS_UPDATE_EVERY_ROWS = 5_000;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 type ImportJobRow = typeof imdbImportJobs.$inferSelect;
 type ImportLogRow = typeof imdbImportLogs.$inferSelect;
@@ -32,6 +42,8 @@ type ImportJobPatch = Partial<{
   totalFiles: number;
   rowsProcessed: number;
   totalRows: number;
+  downloadedBytes: number;
+  totalDownloadBytes: number;
   error: string | null;
   finishedAt: Date | null;
 }>;
@@ -58,6 +70,8 @@ function serializeJob(job: ImportJobRow): SerializedImportJob {
     totalFiles: job.totalFiles,
     rowsProcessed: job.rowsProcessed,
     totalRows: job.totalRows,
+    downloadedBytes: job.downloadedBytes,
+    totalDownloadBytes: job.totalDownloadBytes,
     error: job.error,
     startedByUserId: job.startedByUserId,
     startedAt: job.startedAt.toISOString(),
@@ -76,25 +90,16 @@ function serializeLog(log: ImportLogRow): SerializedImportLog {
   };
 }
 
-function getSqliteFilePath(url: string) {
-  if (!url.startsWith("file:")) {
-    throw new Error("Only file: SQLite URLs are supported for the IMDB importer.");
-  }
-
-  const withoutPrefix = url.slice("file:".length).split("?")[0];
-  return resolve(/* turbopackIgnore: true */ process.cwd(), withoutPrefix);
-}
-
 function getImdbCacheDir() {
-  return resolve(/* turbopackIgnore: true */ process.cwd(), "dbs/imdb-downloads");
-}
-
-function getImdbTempDir() {
-  return resolve(/* turbopackIgnore: true */ process.cwd(), "dbs/tmps");
+  return getImdbDownloadsDir();
 }
 
 function createImdbClient(url: string) {
   return createClient({ url });
+}
+
+function formatMegabytes(bytes: number) {
+  return `${(bytes / 1_048_576).toFixed(1)} MB`;
 }
 
 async function updateImportJob(id: string, patch: ImportJobPatch) {
@@ -154,7 +159,10 @@ export async function getLatestImportSnapshot() {
 export async function reconcileImportJobState() {
   const latest = await getLatestImportJobRow();
 
-  if (!latest || latest.status !== "running") {
+  if (
+    !latest ||
+    (latest.status !== "queued" && latest.status !== "running")
+  ) {
     return latest ? serializeJob(latest) : null;
   }
 
@@ -162,18 +170,25 @@ export async function reconcileImportJobState() {
     return serializeJob(latest);
   }
 
+  const wasQueued = latest.status === "queued";
+  const message = wasQueued
+    ? "Importer stopped before startup because the server process restarted."
+    : "Importer stopped because the server process restarted.";
+  const error = wasQueued
+    ? "Server process restarted before the queued import started."
+    : "Server process restarted while the import was in progress.";
+  const logMessage = wasQueued
+    ? "Importer state reconciled to failed after a restart interrupted the queued job."
+    : "Importer state reconciled to failed after a server restart.";
+
   await updateImportJob(latest.id, {
     status: "failed",
     phase: "failed",
-    message: "Importer stopped because the server process restarted.",
-    error: "Server process restarted while the import was in progress.",
+    message,
+    error,
     finishedAt: new Date(),
   });
-  await appendImportLog(
-    latest.id,
-    "failed",
-    "Importer state reconciled to failed after a server restart.",
-  );
+  await appendImportLog(latest.id, "failed", logMessage);
 
   const refreshed = await getLatestImportJobRow();
   return refreshed ? serializeJob(refreshed) : null;
@@ -208,9 +223,11 @@ export async function startImdbImport(startedByUserId: string) {
   });
   await appendImportLog(id, "queued", "Import request accepted and queued.");
 
-  const task = runImdbImport(id)
-    .catch(() => {
-      // Job failure is already persisted.
+  const proxyUrl = await getActiveProxyUrl();
+  const task = runImdbImport(id, proxyUrl)
+    .catch((err) => {
+      console.error(`[imdb-import][${id}] Unhandled error:`, err);
+      // Job failure is already persisted inside runImdbImport.
     })
     .finally(() => {
       runningJobs.delete(id);
@@ -222,9 +239,15 @@ export async function startImdbImport(startedByUserId: string) {
   return created ? serializeJob(created) : null;
 }
 
-async function ensureDownloaded(filename: string, cacheDir: string, jobId: string) {
+async function ensureDownloaded(
+  filename: string,
+  cacheDir: string,
+  jobId: string,
+  proxyUrl: string | null,
+) {
   await mkdir(cacheDir, { recursive: true });
   const destination = resolve(cacheDir, filename);
+  const temporaryDestination = `${destination}.part`;
 
   try {
     await stat(destination);
@@ -241,43 +264,45 @@ async function ensureDownloaded(filename: string, cacheDir: string, jobId: strin
   }
 
   const url = `${IMDB_DATASET_BASE_URL}/${filename}`;
-  const response = await fetch(url);
+  const response = await requestExternalStream(url, {
+    proxyUrl,
+    timeoutMs: DOWNLOAD_TIMEOUT_MS,
+  });
+  const status = response.statusCode ?? 0;
 
-  if (!response.ok || !response.body) {
-    throw new Error(`Failed to download ${filename}: HTTP ${response.status}`);
+  if (status < 200 || status >= 300) {
+    response.resume();
+    throw new Error(`Failed to download ${filename}: HTTP ${status}`);
   }
 
-  const totalBytes = Number(response.headers.get("content-length") ?? "0");
+  const totalBytes = Number(response.headers["content-length"] ?? "0");
 
   await updateImportJob(jobId, {
     phase: "downloading",
     status: "running",
     message: `Downloading ${filename} from IMDb.`,
     currentFile: filename,
+    downloadedBytes: 0,
+    totalDownloadBytes: totalBytes,
   });
   await appendImportLog(
     jobId,
     "downloading",
     totalBytes > 0
-      ? `Downloading ${filename} (${totalBytes.toLocaleString()} bytes).`
+      ? `Downloading ${filename} (${formatMegabytes(totalBytes)} total).`
       : `Downloading ${filename}.`,
   );
 
-  const writer = createWriteStream(destination);
-  const reader = response.body.getReader();
+  await rm(temporaryDestination, { force: true });
+  const writer = createWriteStream(temporaryDestination);
   let downloadedBytes = 0;
   let lastLogAt = Date.now();
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-
-      if (done) {
-        break;
-      }
-
-      downloadedBytes += value.byteLength;
-      if (!writer.write(Buffer.from(value))) {
+    for await (const chunk of response) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      downloadedBytes += buffer.byteLength;
+      if (!writer.write(buffer)) {
         await new Promise<void>((resolvePromise, rejectPromise) => {
           writer.once("drain", resolvePromise);
           writer.once("error", rejectPromise);
@@ -290,14 +315,16 @@ async function ensureDownloaded(filename: string, cacheDir: string, jobId: strin
           totalBytes > 0 ? Math.max(totalBytes - downloadedBytes, 0) : null;
         const message =
           totalBytes > 0
-            ? `Downloading ${filename}: ${downloadedBytes.toLocaleString()} / ${totalBytes.toLocaleString()} bytes, ${remainingBytes?.toLocaleString()} bytes remaining.`
-            : `Downloading ${filename}: ${downloadedBytes.toLocaleString()} bytes received.`;
+            ? `Downloading ${filename}: ${formatMegabytes(downloadedBytes)} / ${formatMegabytes(totalBytes)}, ${formatMegabytes(remainingBytes ?? 0)} remaining.`
+            : `Downloading ${filename}: ${formatMegabytes(downloadedBytes)} received.`;
 
         await updateImportJob(jobId, {
           phase: "downloading",
           status: "running",
           message,
           currentFile: filename,
+          downloadedBytes,
+          totalDownloadBytes: totalBytes,
         });
         await appendImportLog(jobId, "downloading", message);
         lastLogAt = now;
@@ -308,37 +335,61 @@ async function ensureDownloaded(filename: string, cacheDir: string, jobId: strin
       writer.end(() => resolvePromise());
       writer.once("error", rejectPromise);
     });
+    await rename(temporaryDestination, destination);
   } catch (error) {
     writer.destroy();
+    response.destroy();
+    await rm(temporaryDestination, { force: true });
     throw error;
   }
 
   await appendImportLog(
     jobId,
     "downloading",
-    `Finished downloading ${filename} (${downloadedBytes.toLocaleString()} bytes).`,
+    `Finished downloading ${filename} (${formatMegabytes(downloadedBytes)}).`,
   );
+  await updateImportJob(jobId, {
+    phase: "downloading",
+    status: "running",
+    message:
+      totalBytes > 0
+        ? `Finished downloading ${filename}: ${formatMegabytes(downloadedBytes)} / ${formatMegabytes(totalBytes)}.`
+        : `Finished downloading ${filename}: ${formatMegabytes(downloadedBytes)} received.`,
+    currentFile: filename,
+    downloadedBytes,
+    totalDownloadBytes: totalBytes,
+  });
 
   return destination;
 }
 
 function createTsvReader(filePath: string) {
   return createInterface({
-    input: createReadStream(filePath).pipe(createGunzip()),
+    input: createReadStream(filePath),
     crlfDelay: Infinity,
   });
 }
 
 async function countRows(filePath: string) {
-  const reader = createTsvReader(filePath);
+  const stream = createReadStream(filePath);
   let lines = 0;
+  let sawData = false;
+  let lastByteWasNewline = false;
 
-  for await (const line of reader) {
-    void line;
-    lines += 1;
+  for await (const chunk of stream) {
+    sawData = true;
+
+    for (let index = 0; index < chunk.length; index += 1) {
+      if (chunk[index] === 0x0a) {
+        lines += 1;
+      }
+    }
+
+    lastByteWasNewline = chunk[chunk.length - 1] === 0x0a;
   }
 
-  return Math.max(lines - 1, 0);
+  const totalLines = sawData && !lastByteWasNewline ? lines + 1 : lines;
+  return Math.max(totalLines - 1, 0);
 }
 
 function normalizeValue(value: string) {
@@ -349,6 +400,69 @@ function normalizeValue(value: string) {
   return value;
 }
 
+function resolveExtractedFilePath(filePath: string) {
+  return filePath.endsWith(".gz") ? filePath.slice(0, -3) : `${filePath}.tsv`;
+}
+
+async function ensureExtractedDataset(filePath: string, filename: string, jobId: string) {
+  const extractedPath = resolveExtractedFilePath(filePath);
+
+  try {
+    await stat(extractedPath);
+    await updateImportJob(jobId, {
+      status: "running",
+      phase: "preparing",
+      message: `Using cached extracted dataset ${basename(extractedPath)}.`,
+      currentFile: filename,
+      currentTable: null,
+    });
+    await appendImportLog(
+      jobId,
+      "preparing",
+      `Using cached extracted file ${basename(extractedPath)} for ${filename}.`,
+    );
+    return extractedPath;
+  } catch {
+    // Continue to extract.
+  }
+
+  const tempExtractedPath = `${extractedPath}.tmp`;
+
+  await updateImportJob(jobId, {
+    status: "running",
+    phase: "preparing",
+    message: `Extracting ${filename} before counting rows and importing.`,
+    currentFile: filename,
+    currentTable: null,
+  });
+  await appendImportLog(
+    jobId,
+    "preparing",
+    `Extracting ${filename} to ${basename(extractedPath)} so row counting and import reuse the same uncompressed file.`,
+  );
+
+  try {
+    await rm(tempExtractedPath, { force: true });
+    await pipeline(
+      createReadStream(filePath),
+      createGunzip(),
+      createWriteStream(tempExtractedPath),
+    );
+    await rename(tempExtractedPath, extractedPath);
+  } catch (error) {
+    await rm(tempExtractedPath, { force: true });
+    throw error;
+  }
+
+  await appendImportLog(
+    jobId,
+    "preparing",
+    `Finished extracting ${filename} to ${basename(extractedPath)}.`,
+  );
+
+  return extractedPath;
+}
+
 async function importDatasetFile(
   client: ReturnType<typeof createImdbClient>,
   jobId: string,
@@ -356,11 +470,30 @@ async function importDatasetFile(
   filePath: string,
   config: (typeof IMDB_DATASETS)[number],
 ) {
-  const totalRows = await countRows(filePath);
+  await updateImportJob(jobId, {
+    status: "running",
+    phase: "preparing",
+    message: `Counting rows in ${config.filename} before importing into ${config.table}.`,
+    currentFile: config.filename,
+    currentTable: config.table,
+    fileIndex,
+    totalFiles: IMDB_DATASETS.length,
+    rowsProcessed: 0,
+    totalRows: 0,
+    error: null,
+  });
+  await appendImportLog(
+    jobId,
+    "preparing",
+    `Counting rows in ${config.filename} before importing into ${config.table}.`,
+  );
+
+  const extractedFilePath = await ensureExtractedDataset(filePath, config.filename, jobId);
+  const totalRows = await countRows(extractedFilePath);
   const insertSql = `INSERT INTO ${config.table} (${config.columns
     .map(([, column]) => column)
     .join(", ")}) VALUES (${config.columns.map(() => "?").join(", ")})`;
-  const reader = createTsvReader(filePath);
+  const reader = createTsvReader(extractedFilePath);
   const tx = await client.transaction("write");
   let processed = 0;
   let lineIndex = -1;
@@ -459,10 +592,15 @@ async function importDatasetFile(
 
 async function resetImdbDatabase(client: ReturnType<typeof createImdbClient>) {
   await client.executeMultiple(`
+    PRAGMA page_size=32768;
     PRAGMA encoding="UTF-8";
     PRAGMA foreign_keys=OFF;
     PRAGMA synchronous=OFF;
-    PRAGMA journal_mode=DELETE;
+    PRAGMA journal_mode=MEMORY;
+    PRAGMA temp_store=MEMORY;
+    PRAGMA locking_mode=EXCLUSIVE;
+    PRAGMA cache_size=-262144;
+    PRAGMA mmap_size=268435456;
     DROP TRIGGER IF EXISTS people_ai;
     DROP TRIGGER IF EXISTS people_ad;
     DROP TRIGGER IF EXISTS people_au;
@@ -619,16 +757,18 @@ async function promoteImportedDatabase(
   await rm(`${targetDbPath}-shm`, { force: true });
 }
 
-async function runImdbImport(jobId: string) {
-  const targetDbUrl = process.env.IMDB_DB_FILE_NAME!;
-  const targetDbPath = getSqliteFilePath(targetDbUrl);
-  const tempDir = getImdbTempDir();
-  const tempDbPath = resolve(tempDir, `imdb-import-${jobId}.db`);
-  const tempDbUrl = `file:${tempDbPath}`;
-  const cacheDir = getImdbCacheDir();
-  const client = createImdbClient(tempDbUrl);
+async function runImdbImport(jobId: string, proxyUrl: string | null) {
+  let client: ReturnType<typeof createImdbClient> | undefined;
+  let tempDbPath: string | undefined;
 
   try {
+    const targetDbUrl = getImdbDbFileUrl();
+    const targetDbPath = resolveSqliteFilePath(targetDbUrl);
+    const tempDir = getImdbTempDir();
+    tempDbPath = resolve(tempDir, `imdb-import-${jobId}.db`);
+    const tempDbUrl = `file:${tempDbPath}`;
+    const cacheDir = getImdbCacheDir();
+
     await mkdir(dirname(targetDbPath), { recursive: true });
     await mkdir(tempDir, { recursive: true });
     await mkdir(cacheDir, { recursive: true });
@@ -642,28 +782,37 @@ async function runImdbImport(jobId: string) {
       await rm(path, { force: true });
     }
 
+    client = createImdbClient(tempDbUrl);
+
     await updateImportJob(jobId, {
       status: "running",
       phase: "preparing",
-      message: "Preparing staged SQLite schema in dbs/tmps for a fresh IMDb import.",
+      message: `Preparing staged SQLite schema in ${tempDir} for a fresh IMDb import.`,
       currentFile: null,
       currentTable: null,
       totalFiles: IMDB_DATASETS.length,
       rowsProcessed: 0,
       totalRows: 0,
+      downloadedBytes: 0,
+      totalDownloadBytes: 0,
       error: null,
       finishedAt: null,
     });
     await appendImportLog(
       jobId,
       "preparing",
-      `Creating staged import database at ${tempDbPath} with journal_mode=DELETE.`,
+      `Creating staged import database at ${tempDbPath} with journal_mode=DELETE. External downloads will ${proxyUrl ? "use the configured proxy" : "connect directly"}.`,
     );
 
     await resetImdbDatabase(client);
 
     for (const [index, config] of IMDB_DATASETS.entries()) {
-      const filePath = await ensureDownloaded(config.filename, cacheDir, jobId);
+      const filePath = await ensureDownloaded(
+        config.filename,
+        cacheDir,
+        jobId,
+        proxyUrl,
+      );
       await importDatasetFile(client, jobId, index + 1, filePath, config);
     }
 
@@ -673,10 +822,11 @@ async function runImdbImport(jobId: string) {
     await appendImportLog(
       jobId,
       "completed",
-      "Import finished in the staged database. Replacing dbs/imdb.db.",
+      `Import finished in the staged database. Replacing ${targetDbPath}.`,
     );
 
     client.close();
+    client = undefined;
     await promoteImportedDatabase(jobId, tempDbPath, targetDbPath);
 
     await updateImportJob(jobId, {
@@ -709,7 +859,7 @@ async function runImdbImport(jobId: string) {
     throw error;
   } finally {
     try {
-      client.close();
+      client?.close();
     } catch {
       // Ignore duplicate close after promotion.
     }

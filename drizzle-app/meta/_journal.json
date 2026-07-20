@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1775933552131,
+      "tag": "0000_damp_omega_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1784575334605,
+      "tag": "0001_add_proxy_settings",
+      "breakpoints": true
+    }
+  ]
+}

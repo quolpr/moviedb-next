@@ -1,26 +1,16 @@
-import { SocksProxyAgent } from "socks-proxy-agent";
-import https from "node:https";
+import { requestExternalBuffer, requestExternalStream } from "@/lib/external-http";
+import { getActiveProxyUrl } from "@/lib/proxy-settings";
 
 const TMDB_API_KEY = "1dc4498dc0b2499a99bc4333dca2f7b2";
 const TMDB_API_URL =
   "https://api.themoviedb.org/3/find/%s?api_key=%s&external_source=imdb_id&language=%s";
 const BASE_IMAGE_URL = "https://image.tmdb.org/t/p/w500/";
-const PROXY_ADDRESS = "socks5h://32f1fwfwef:r123ifjqwieruhw@62.60.217.150:81";
+const REQUEST_TIMEOUT_MS = 10_000;
 
-const agent = new SocksProxyAgent(PROXY_ADDRESS);
-
-function httpsGet(url: string): Promise<{ status: number; body: Buffer }> {
-  return new Promise((resolve, reject) => {
-    https
-      .get(url, { agent }, (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk) => chunks.push(chunk));
-        res.on("end", () =>
-          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }),
-        );
-        res.on("error", reject);
-      })
-      .on("error", reject);
+async function httpsGet(url: string) {
+  return requestExternalBuffer(url, {
+    proxyUrl: await getActiveProxyUrl(),
+    timeoutMs: REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -96,13 +86,11 @@ export function fetchImageStream(
   imagePath: string,
 ): Promise<{ status: number; stream: import("node:http").IncomingMessage }> {
   const url = buildImageUrl(imagePath);
-  return new Promise((resolve, reject) => {
-    https
-      .get(url, { agent }, (res) => {
-        resolve({ status: res.statusCode ?? 0, stream: res });
-      })
-      .on("error", reject);
+  return getActiveProxyUrl().then(async (proxyUrl) => {
+    const stream = await requestExternalStream(url, {
+      proxyUrl,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+    });
+    return { status: stream.statusCode ?? 0, stream };
   });
 }
-
-export { agent as proxyAgent };

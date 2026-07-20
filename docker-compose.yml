@@ -1,0 +1,18 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      DBS_DIR: ${CONTAINER_DBS_DIR:-/var/lib/moviedb/dbs}
+      SESSION_SECRET: ${SESSION_SECRET:-my-secret}
+    volumes:
+      - moviedb_dbs:${CONTAINER_DBS_DIR:-/var/lib/moviedb/dbs}
+
+volumes:
+  moviedb_dbs:

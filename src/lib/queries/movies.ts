@@ -23,6 +23,14 @@ export async function getMovieResults(
   yearTo: number | null,
   { limit = PAGE_SIZE, offset = 0 }: { limit?: number; offset?: number } = {},
 ): Promise<{ movies: MovieResult[]; hasMore: boolean }> {
+  const normalizedDirectorNames = directorNames
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+  if (normalizedDirectorNames.length === 0) {
+    return { movies: [], hasMore: false };
+  }
+
   const imdbDb = getImdbDb();
 
   const conditions = [
@@ -39,9 +47,7 @@ export async function getMovieResults(
     conditions.push(lte(titles.premiered, yearTo));
   }
 
-  if (directorNames.length > 0) {
-    conditions.push(inArray(people.name, directorNames));
-  }
+  conditions.push(inArray(people.name, normalizedDirectorNames));
 
   const results = (await imdbDb
     .select({
@@ -63,13 +69,14 @@ export async function getMovieResults(
       `,
       type: titles.type,
     })
-    .from(titles)
+    .from(people)
+    .innerJoin(crew, eq(crew.personId, people.personId))
+    .leftJoin(episodes, eq(episodes.episodeTitleId, crew.titleId))
     .innerJoin(
-      crew,
-      sql`${titles.titleId} = ${crew.titleId} OR ${titles.titleId} IN (SELECT ${episodes.showTitleId} FROM ${episodes} WHERE ${episodes.episodeTitleId} = ${crew.titleId})`,
+      titles,
+      sql`${titles.titleId} = COALESCE(${episodes.showTitleId}, ${crew.titleId})`,
     )
-    .innerJoin(people, eq(crew.personId, people.personId))
-    .leftJoin(ratings, eq(titles.titleId, ratings.titleId))
+    .innerJoin(ratings, eq(titles.titleId, ratings.titleId))
     .where(and(...conditions))
     .groupBy(
       titles.titleId,

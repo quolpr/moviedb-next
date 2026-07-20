@@ -69,6 +69,8 @@ export const imdbImportJobs = sqliteTable(
     totalFiles: integer("total_files").notNull().default(0),
     rowsProcessed: integer("rows_processed").notNull().default(0),
     totalRows: integer("total_rows").notNull().default(0),
+    downloadedBytes: integer("downloaded_bytes").notNull().default(0),
+    totalDownloadBytes: integer("total_download_bytes").notNull().default(0),
     error: text("error"),
     startedByUserId: text("started_by_user_id").references(() => users.id, {
       onDelete: "set null",
@@ -100,3 +102,12 @@ export const imdbImportLogs = sqliteTable(
   },
   (table) => [index("ix_imdb_import_logs_job_id").on(table.jobId)]
 );
+
+export const proxySettings = sqliteTable("proxy_settings", {
+  id: integer("id").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  proxyUrl: text("proxy_url"),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

@@ -50,7 +50,14 @@ async function getOrFetchTMDBData(
       }));
   }
 
-  const results = await fetchTMDB(imdbId, lang);
+  let results: FlatResult[];
+
+  try {
+    results = await fetchTMDB(imdbId, lang);
+  } catch (error) {
+    console.error(`TMDB lookup failed for ${imdbId}:`, error);
+    return [];
+  }
 
   if (results.length > 0) {
     await appDb
