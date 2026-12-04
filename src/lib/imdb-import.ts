@@ -494,7 +494,14 @@ async function importDatasetFile(
     .map(([, column]) => column)
     .join(", ")}) VALUES (${config.columns.map(() => "?").join(", ")})`;
   const reader = createTsvReader(extractedFilePath);
-  const tx = await client.transaction("write");
+  // Do NOT use client.transaction() here. In @libsql/client's local driver,
+  // transaction() hands the current connection to the Transaction object and
+  // lazily opens a brand-new connection for the next call. The staged DB runs
+  // with PRAGMA locking_mode=EXCLUSIVE, so the first connection keeps its
+  // exclusive lock after commit (tx.close() does not close it), and the next
+  // file's BEGIN IMMEDIATE on the new connection fails with SQLITE_BUSY.
+  // client.batch() runs on the client's own connection and wraps each batch
+  // in its own transaction, which is fine for a throwaway staged database.
   let processed = 0;
   let lineIndex = -1;
   let headers: string[] = [];
@@ -542,7 +549,7 @@ async function importDatasetFile(
       processed += 1;
 
       if (batch.length >= INSERT_BATCH_SIZE) {
-        await tx.batch(batch);
+        await client.batch(batch, "write");
         batch = [];
       }
 
@@ -573,20 +580,16 @@ async function importDatasetFile(
     }
 
     if (batch.length > 0) {
-      await tx.batch(batch);
+      await client.batch(batch, "write");
     }
 
-    await tx.commit();
     await appendImportLog(
       jobId,
       "importing",
       `Completed ${config.table}. ${Math.max(IMDB_DATASETS.length - fileIndex, 0)} tables remain.`,
     );
-  } catch (error) {
-    await tx.rollback();
-    throw error;
   } finally {
-    tx.close();
+    reader.close();
   }
 }
 
